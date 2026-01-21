@@ -36,6 +36,7 @@ static const double kAdditionalDecayFactor = 0.8;     // Additional decay after 
 
 // Audio files
 @property (nonatomic, strong) AVAudioFile *creakLoopFile;
+@property (nonatomic, strong) NSURL *customSoundURL;
 
 // State tracking
 @property (nonatomic, assign) double lastLidAngle;
@@ -323,6 +324,78 @@ static const double kAdditionalDecayFactor = 0.8;     // Additional decay after 
 
 - (double)currentRate {
     return _currentRate;
+}
+
+#pragma mark - Custom Sound Loading
+
+- (BOOL)loadCustomSoundFile:(NSURL *)fileURL {
+    if (!fileURL) {
+        return NO;
+    }
+
+    // Stop the engine temporarily
+    BOOL wasRunning = self.isEngineRunning;
+    if (wasRunning) {
+        [self stopEngine];
+    }
+
+    // Try to load the new audio file
+    NSError *error;
+    AVAudioFile *newFile = [[AVAudioFile alloc] initForReading:fileURL error:&error];
+    if (!newFile) {
+        NSLog(@"[CreakAudioEngine] Failed to load custom sound file: %@", error.localizedDescription);
+
+        // Restart engine if it was running
+        if (wasRunning) {
+            [self startEngine];
+        }
+        return NO;
+    }
+
+    // Store the custom sound URL
+    self.customSoundURL = fileURL;
+    self.creakLoopFile = newFile;
+
+    // Reconnect the audio graph with the new file's format
+    AVAudioFormat *fileFormat = self.creakLoopFile.processingFormat;
+
+    // Disconnect old connections
+    [self.audioEngine disconnectNodeOutput:self.creakPlayerNode];
+    [self.audioEngine disconnectNodeOutput:self.varispeadUnit];
+
+    // Reconnect with new format
+    [self.audioEngine connect:self.creakPlayerNode to:self.varispeadUnit format:fileFormat];
+    [self.audioEngine connect:self.varispeadUnit to:self.mixerNode format:fileFormat];
+
+    NSLog(@"[CreakAudioEngine] Loaded custom sound: %@", [fileURL lastPathComponent]);
+
+    // Restart engine if it was running
+    if (wasRunning) {
+        [self startEngine];
+    }
+
+    return YES;
+}
+
+- (void)resetToDefaultSound {
+    // Stop the engine temporarily
+    BOOL wasRunning = self.isEngineRunning;
+    if (wasRunning) {
+        [self stopEngine];
+    }
+
+    // Clear custom sound URL
+    self.customSoundURL = nil;
+
+    // Reload the default sound
+    [self loadAudioFiles];
+
+    NSLog(@"[CreakAudioEngine] Reset to default creak sound");
+
+    // Restart engine if it was running
+    if (wasRunning) {
+        [self startEngine];
+    }
 }
 
 @end

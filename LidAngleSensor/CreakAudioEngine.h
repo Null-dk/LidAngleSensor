@@ -59,4 +59,16 @@
  */
 - (void)setAngularVelocity:(double)velocity;
 
+/**
+ * Load a custom sound file to replace the default creak sound.
+ * @param fileURL URL to the custom audio file
+ * @return YES if the file was loaded successfully, NO otherwise
+ */
+- (BOOL)loadCustomSoundFile:(NSURL *)fileURL;
+
+/**
+ * Reset to the default creak sound.
+ */
+- (void)resetToDefaultSound;
+
 @end
