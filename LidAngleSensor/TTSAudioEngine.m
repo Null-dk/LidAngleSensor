@@ -14,7 +14,6 @@
 @property (nonatomic, assign) double lastSpokenAngle;
 @property (nonatomic, assign) double lastUpdateTime;
 @property (nonatomic, assign) BOOL isActive;
-@property (nonatomic, assign) double smoothedAngle;
 
 @end
 
@@ -27,7 +26,6 @@
         _lastSpokenAngle = -1000.0; // Initialize to impossible value
         _lastUpdateTime = 0.0;
         _isActive = NO;
-        _smoothedAngle = 0.0;
 
         // Set speech rate (words per minute) - adjust for faster/slower speech
         [_speechSynthesizer setRate:200]; // Default is 180-220
@@ -54,9 +52,6 @@
         return;
     }
 
-    // Smooth the angle to reduce noise (5% new data, 95% historical)
-    self.smoothedAngle = 0.05 * angle + 0.95 * self.smoothedAngle;
-
     double currentTime = CACurrentMediaTime();
 
     // Don't speak if we're already speaking
@@ -64,8 +59,8 @@
         return;
     }
 
-    // Calculate angle change since last spoken
-    double angleDelta = fabs(self.smoothedAngle - self.lastSpokenAngle);
+    // Calculate angle change since last spoken (using raw angle to match display)
+    double angleDelta = fabs(angle - self.lastSpokenAngle);
 
     // Determine if we should speak based on angle change
     // Use larger threshold (5 degrees) to avoid reacting to minor bumps/movements
@@ -83,8 +78,8 @@
     }
 
     if (shouldSpeak) {
-        // Round to nearest degree for cleaner speech
-        int roundedAngle = (int)round(self.smoothedAngle);
+        // Round to nearest degree for cleaner speech (matches display format)
+        int roundedAngle = (int)round(angle);
 
         // Create speech string
         NSString *speechText = [NSString stringWithFormat:@"%d degrees", roundedAngle];
@@ -92,11 +87,11 @@
         // Speak the angle
         [self.speechSynthesizer startSpeakingString:speechText];
 
-        // Update tracking variables
-        self.lastSpokenAngle = self.smoothedAngle;
+        // Update tracking variables with raw angle
+        self.lastSpokenAngle = angle;
         self.lastUpdateTime = currentTime;
 
-        NSLog(@"TTS: Speaking angle %d degrees (actual: %.2f)", roundedAngle, angle);
+        NSLog(@"TTS: Speaking angle %d degrees (raw: %.1f)", roundedAngle, angle);
     }
 }
 
