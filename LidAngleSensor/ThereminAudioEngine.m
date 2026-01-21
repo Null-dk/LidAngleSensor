@@ -36,7 +36,6 @@ static const double kAdditionalDecayFactor = 0.85;    // Additional decay after 
 
 // Audio constants
 static const double kSampleRate = 44100.0;
-static const UInt32 kBufferSize = 512;
 
 @interface ThereminAudioEngine ()
 
