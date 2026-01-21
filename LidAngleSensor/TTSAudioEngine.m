@@ -27,6 +27,11 @@
         _lastUpdateTime = 0.0;
         _isActive = NO;
 
+        // Default settings
+        _filteringEnabled = YES;           // Enable filtering by default
+        _angleThreshold = 5.0;             // 5 degrees default
+        _velocityThreshold = 2.0;          // 2 deg/s default
+
         // Set speech rate (words per minute) - adjust for faster/slower speech
         [_speechSynthesizer setRate:200]; // Default is 180-220
     }
@@ -63,17 +68,22 @@
     double angleDelta = fabs(angle - self.lastSpokenAngle);
 
     // Determine if we should speak based on angle change
-    // Use larger threshold (5 degrees) to avoid reacting to minor bumps/movements
     BOOL shouldSpeak = NO;
-    double angleThreshold = 5.0; // degrees
 
-    // Only speak if:
-    // 1. Significant angle change (> 5 degrees)
-    // 2. At least 1 second has passed since last speech
-    // 3. There's actual movement (velocity > 2 deg/s to filter out noise)
-    if (angleDelta >= angleThreshold &&
-        (currentTime - self.lastUpdateTime) >= 1.0 &&
-        velocity > 2.0) {
+    // Check angle threshold
+    BOOL angleConditionMet = angleDelta >= self.angleThreshold;
+
+    // Check cooldown (at least 1 second between announcements)
+    BOOL cooldownMet = (currentTime - self.lastUpdateTime) >= 1.0;
+
+    // Check velocity threshold (if filtering enabled)
+    BOOL velocityConditionMet = YES;
+    if (self.filteringEnabled) {
+        velocityConditionMet = velocity > self.velocityThreshold;
+    }
+
+    // All conditions must be met
+    if (angleConditionMet && cooldownMet && velocityConditionMet) {
         shouldSpeak = YES;
     }
 
@@ -91,7 +101,7 @@
         self.lastSpokenAngle = angle;
         self.lastUpdateTime = currentTime;
 
-        NSLog(@"TTS: Speaking angle %d degrees (raw: %.1f)", roundedAngle, angle);
+        NSLog(@"TTS: Speaking angle %d degrees (raw: %.1f, velocity: %.1f)", roundedAngle, angle, velocity);
     }
 }
 

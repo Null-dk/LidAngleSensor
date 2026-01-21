@@ -33,6 +33,12 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @property (strong, nonatomic) NSLabel *modeLabel;
 @property (strong, nonatomic) NSTimer *updateTimer;
 @property (nonatomic, assign) AudioMode currentAudioMode;
+
+// TTS settings controls
+@property (strong, nonatomic) NSButton *ttsFilteringCheckbox;
+@property (strong, nonatomic) NSSlider *ttsAngleSlider;
+@property (strong, nonatomic) NSLabel *ttsAngleLabel;
+@property (strong, nonatomic) NSLabel *ttsSettingsLabel;
 @end
 
 @implementation AppDelegate
@@ -59,7 +65,7 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 
 - (void)createWindow {
     // Create the main window (taller to accommodate mode selection and audio controls)
-    NSRect windowFrame = NSMakeRect(100, 100, 450, 540);
+    NSRect windowFrame = NSMakeRect(100, 100, 450, 640);
     self.window = [[NSWindow alloc] initWithContentRect:windowFrame
                                               styleMask:NSWindowStyleMaskTitled | 
                                                        NSWindowStyleMaskClosable | 
@@ -143,7 +149,47 @@ typedef NS_ENUM(NSInteger, AudioMode) {
     [self.customSoundButton setAction:@selector(selectCustomSound:)];
     [self.customSoundButton setTranslatesAutoresizingMaskIntoConstraints:NO];
     [contentView addSubview:self.customSoundButton];
-    
+
+    // Create TTS settings label (only for TTS mode)
+    self.ttsSettingsLabel = [[NSLabel alloc] init];
+    [self.ttsSettingsLabel setStringValue:@"TTS Settings:"];
+    [self.ttsSettingsLabel setFont:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium]];
+    [self.ttsSettingsLabel setAlignment:NSTextAlignmentLeft];
+    [self.ttsSettingsLabel setTextColor:[NSColor labelColor]];
+    [self.ttsSettingsLabel setHidden:YES]; // Hidden by default
+    [contentView addSubview:self.ttsSettingsLabel];
+
+    // Create TTS filtering checkbox (only for TTS mode)
+    self.ttsFilteringCheckbox = [[NSButton alloc] init];
+    [self.ttsFilteringCheckbox setButtonType:NSButtonTypeSwitch];
+    [self.ttsFilteringCheckbox setTitle:@"Enable velocity filtering"];
+    [self.ttsFilteringCheckbox setState:NSControlStateValueOn]; // On by default
+    [self.ttsFilteringCheckbox setTarget:self];
+    [self.ttsFilteringCheckbox setAction:@selector(ttsFilteringChanged:)];
+    [self.ttsFilteringCheckbox setTranslatesAutoresizingMaskIntoConstraints:NO];
+    [self.ttsFilteringCheckbox setHidden:YES]; // Hidden by default
+    [contentView addSubview:self.ttsFilteringCheckbox];
+
+    // Create TTS angle threshold label
+    self.ttsAngleLabel = [[NSLabel alloc] init];
+    [self.ttsAngleLabel setStringValue:@"Trigger angle: 5°"];
+    [self.ttsAngleLabel setFont:[NSFont systemFontOfSize:12]];
+    [self.ttsAngleLabel setAlignment:NSTextAlignmentLeft];
+    [self.ttsAngleLabel setTextColor:[NSColor secondaryLabelColor]];
+    [self.ttsAngleLabel setHidden:YES]; // Hidden by default
+    [contentView addSubview:self.ttsAngleLabel];
+
+    // Create TTS angle threshold slider (only for TTS mode)
+    self.ttsAngleSlider = [[NSSlider alloc] init];
+    [self.ttsAngleSlider setMinValue:1.0];
+    [self.ttsAngleSlider setMaxValue:20.0];
+    [self.ttsAngleSlider setDoubleValue:5.0]; // Default 5 degrees
+    [self.ttsAngleSlider setTarget:self];
+    [self.ttsAngleSlider setAction:@selector(ttsAngleSliderChanged:)];
+    [self.ttsAngleSlider setTranslatesAutoresizingMaskIntoConstraints:NO];
+    [self.ttsAngleSlider setHidden:YES]; // Hidden by default
+    [contentView addSubview:self.ttsAngleSlider];
+
     // Set up auto layout constraints
     [NSLayoutConstraint activateConstraints:@[
         // Angle label (main display, now at top)
@@ -188,7 +234,27 @@ typedef NS_ENUM(NSInteger, AudioMode) {
         [self.customSoundButton.centerXAnchor constraintEqualToAnchor:contentView.centerXAnchor],
         [self.customSoundButton.widthAnchor constraintEqualToConstant:150],
         [self.customSoundButton.heightAnchor constraintEqualToConstant:28],
-        [self.customSoundButton.bottomAnchor constraintLessThanOrEqualToAnchor:contentView.bottomAnchor constant:-20]
+
+        // TTS settings label
+        [self.ttsSettingsLabel.topAnchor constraintEqualToAnchor:self.modeSelector.bottomAnchor constant:15],
+        [self.ttsSettingsLabel.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:30],
+        [self.ttsSettingsLabel.trailingAnchor constraintLessThanOrEqualToAnchor:contentView.trailingAnchor constant:-30],
+
+        // TTS filtering checkbox
+        [self.ttsFilteringCheckbox.topAnchor constraintEqualToAnchor:self.ttsSettingsLabel.bottomAnchor constant:8],
+        [self.ttsFilteringCheckbox.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:40],
+        [self.ttsFilteringCheckbox.trailingAnchor constraintLessThanOrEqualToAnchor:contentView.trailingAnchor constant:-40],
+
+        // TTS angle label
+        [self.ttsAngleLabel.topAnchor constraintEqualToAnchor:self.ttsFilteringCheckbox.bottomAnchor constant:10],
+        [self.ttsAngleLabel.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:40],
+        [self.ttsAngleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:contentView.trailingAnchor constant:-40],
+
+        // TTS angle slider
+        [self.ttsAngleSlider.topAnchor constraintEqualToAnchor:self.ttsAngleLabel.bottomAnchor constant:5],
+        [self.ttsAngleSlider.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:40],
+        [self.ttsAngleSlider.trailingAnchor constraintEqualToAnchor:contentView.trailingAnchor constant:-40],
+        [self.ttsAngleSlider.bottomAnchor constraintLessThanOrEqualToAnchor:contentView.bottomAnchor constant:-20]
     ]];
 }
 
@@ -277,6 +343,13 @@ typedef NS_ENUM(NSInteger, AudioMode) {
     // Show/hide custom sound button based on mode
     [self.customSoundButton setHidden:(newMode != AudioModeCreak)];
 
+    // Show/hide TTS settings controls based on mode
+    BOOL isTTSMode = (newMode == AudioModeTTS);
+    [self.ttsSettingsLabel setHidden:!isTTSMode];
+    [self.ttsFilteringCheckbox setHidden:!isTTSMode];
+    [self.ttsAngleLabel setHidden:!isTTSMode];
+    [self.ttsAngleSlider setHidden:!isTTSMode];
+
     // Start new engine if the previous one was running
     if (wasRunning) {
         id newEngine = [self currentAudioEngine];
@@ -326,6 +399,21 @@ typedef NS_ENUM(NSInteger, AudioMode) {
             }
         }
     }];
+}
+
+- (IBAction)ttsFilteringChanged:(id)sender {
+    NSButton *checkbox = (NSButton *)sender;
+    BOOL enabled = (checkbox.state == NSControlStateValueOn);
+    self.ttsAudioEngine.filteringEnabled = enabled;
+    NSLog(@"TTS filtering %@", enabled ? @"enabled" : @"disabled");
+}
+
+- (IBAction)ttsAngleSliderChanged:(id)sender {
+    NSSlider *slider = (NSSlider *)sender;
+    double angleValue = slider.doubleValue;
+    self.ttsAudioEngine.angleThreshold = angleValue;
+    [self.ttsAngleLabel setStringValue:[NSString stringWithFormat:@"Trigger angle: %.0f°", angleValue]];
+    NSLog(@"TTS angle threshold set to %.0f degrees", angleValue);
 }
 
 - (id)currentAudioEngine {
